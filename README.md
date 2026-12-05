@@ -1,15 +1,28 @@
-Hello! Thanks for checking this project out!
+# What even is simpleroot?
+simpleroot is a script that simplifies the chroot process!
+It mounts the virtual filesystems automatically and unmounts them on exit too so you don't have to do it yourself.
+Pretty useful huh?
 
-If you want to use it, you should remember that:
-- 1: Make the script executable
-     You can do this by typing `chmod +x ./path/to/simpleroot.sh`
-     If it fails, try running it with root privileges, like this:
-     `sudo chmod +x ./path/to/simpleroot.sh`
-- 2: You need to type the correct mountpoint
-     For example, if your target filesystem is mounted at `/mnt/gentoo`:
-     `Where is your target filesystem mounted? (default is /mnt): /mnt/gentoo`
-- 3: You need to run the script as root 
-     Check by typing `whoami` in a terminal
-     If it does not say `root`, type `sudo ./simpleroot.sh`. 
-     If you already are root, drop the `sudo`! It isn't needed.
+Make sure you are root first before using this script!
+Check by typing ```whoami``` in a terminal, or look at the shell prompt!
+```whoami``` should return 'root'
+Returns anything else? Either switch to the root account (`su -`) or add doas/sudo in front of the command.
 
+# Installation
+Just copy these commands:
+```sh
+git clone https://github.com/Avianca17/simpleroot.git
+cd simpleroot
+chmod +x simpleroot
+cp simpleroot /usr/bin/
+```
+# Usage
+simpleroot: Launches it normally
+simpleroot --help|-h|help: Shows a help message
+simpleroot --umount-all|-ua: Unmounts everything, including the filesystem itself.
+
+
+# Some pictures I took of it cause why not:
+![first image](imgs/img1.png)
+![second one](imgs/img2.png)
+![third one](imgs/img3.png)

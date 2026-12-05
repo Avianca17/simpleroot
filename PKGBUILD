@@ -3,17 +3,17 @@
 
 pkgname=simpleroot
 
-pkgver=2.0
+pkgver=3.0
 
 pkgrel=1
 
-pkgdesc="A script to simplify the process of chrooting into a new environment without manually typing the required commands to mount the virtual filesystems!"
+pkgdesc="A script to simplify the process of chrooting into a new environment"
 
 arch=('any')
 
 license=('MIT')
 
-source=('simpleroot.sh')
+source=('simpleroot')
 
 sha256sums=('SKIP')
 

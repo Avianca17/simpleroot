@@ -1,0 +1,185 @@
+#!/bin/bash
+set -u
+
+# This script was made to simplify the process of chrooting into a new environment!
+# It's especially useful when you have to chroot into a new environment multiple times, as it saves time and effort.
+# The script will mount /dev, /proc, /sys and /run into the new environment.
+# The script will also copy over /etc/resolv.conf if it doesn't exist in the new environment.
+
+# Usage: sudo/doas simpleroot (or just simpleroot if you are already root, check by typing "whoami" in the terminal)
+
+# Colors!
+# MINT, LIGHT_RED, RED and SKY
+MINT=$'\033[1;32m'
+LIGHT_RED=$'\033[1;31m'
+RED=$'\033[0;31m'
+SKY=$'\033[1;36m'
+RESET=$'\033[0m'
+
+UNMOUNT_ALL=false
+TARGET_MOUNTPOINT=""
+
+help() {
+  echo "--[ Thank you for using simpleroot! ]--"
+  echo "--[ Usage:"
+  echo "${LIGHT_RED}--[ simpleroot                    | Launches simpleroot normally ]--${RESET}"
+  echo "${MINT}--[ simpleroot -h|help|--help     | Displays this help message ]--${RESET}"
+  echo "${SKY}--[ simpleroot target_mountpoint  | Immediately chroots without asking for a mount point ]--${RESET}"
+  echo "--[ simpleroot --umount-all|-ua   | Unmounts  everything on exit, including the target filesystem itself. ]--"
+  echo ""
+  echo "--[ Remember, you ${RED}must${RESET} run this script as ${LIGHT_RED}root${RESET}! ]--"
+  echo "--[ You can check by typing ${MINT}whoami${RESET} in the terminal or simply looking at the username in the shell prompt. ]--"
+}
+
+# Parse flags in any order (FINALLY UGHHH)
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|help|--help)
+      help
+      exit 0
+      ;;
+    --umount-all|-ua)
+      UNMOUNT_ALL=true
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      echo "${RED}--[ Unknown option: $1 ]--${RESET}"
+      exit 1
+      ;;
+    *)
+      if [ -z "$TARGET_MOUNTPOINT" ]; then
+        TARGET_MOUNTPOINT="$1"
+      else
+        echo "${RED}--[ Unexpected argument: $1 ]--${RESET}"
+        exit 1
+      fi
+      shift
+      ;;
+  esac
+done
+
+# Pick up a mount point passed after `--`
+if [ -z "$TARGET_MOUNTPOINT" ] && [ "$#" -gt 0 ]; then
+  TARGET_MOUNTPOINT="$1"
+fi
+
+# This part over here checks if the script is being run with root privileges.
+if [ "$EUID" -ne 0 ]; then
+  echo "${RED}--[ Please run this script as root! ]--${RESET}"
+  exit 1
+fi
+
+# Ask the user where the target filesystem is mounted if not passed on the command line
+if [ -z "$TARGET_MOUNTPOINT" ]; then
+  read -p "--[ Where is your target filesystem mounted? (default is /mnt): " TARGET_MOUNTPOINT
+  TARGET_MOUNTPOINT=${TARGET_MOUNTPOINT:-/mnt} # Set default value to /mnt if the user doesn't provide one
+fi
+
+# Strip any trailing slashes (even multiple ones like /mnt//)
+while [[ "$TARGET_MOUNTPOINT" != "/" && "$TARGET_MOUNTPOINT" == */ ]]; do
+  TARGET_MOUNTPOINT=${TARGET_MOUNTPOINT%/}
+done
+
+# Immediately reject the live root filesystem and exit
+if [ "$TARGET_MOUNTPOINT" == "/" ]; then
+  echo "--[ ${RED}ABSOLUTELY NOT.${RESET} ]--"
+  exit 1
+fi
+
+# Check if a partition is actually mounted at the target mount point
+if ! mountpoint -q "$TARGET_MOUNTPOINT"; then
+  echo "${RED}--[ Uh oh, seems like nothing is mounted at $TARGET_MOUNTPOINT! ]--${RESET}"
+  echo "${RED}--[ Remember to mount your target filesystem to $TARGET_MOUNTPOINT before running this script. ]--${RESET}"
+  exit 1
+fi
+
+# A helper function to umount the filesystems when the user exits the chroot environment
+unmount_filesystems() {
+  echo -e "${SKY}--[ Unmounting the virtual filesystems ... ]--${RESET}"
+  umount -R "$TARGET_MOUNTPOINT/run" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT/dev" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT/sys" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT/proc" 2>/dev/null
+  echo "${MINT}--[ Unmounting complete :) ]--${RESET}"
+}
+unmount_everything() {
+  echo -e "\n${SKY}--[ Unmounting all filesystems ... ]--${RESET}"
+  umount -R "$TARGET_MOUNTPOINT/run" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT/dev" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT/sys" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT/proc" 2>/dev/null
+  umount -R "$TARGET_MOUNTPOINT" 2>/dev/null
+  echo "${MINT}--[ Unmounting complete :) ]--${RESET}"
+}
+
+trap 'if $UNMOUNT_ALL; then
+    unmount_everything
+else
+    unmount_filesystems
+fi' EXIT
+
+# Check if any mounting failed
+check_mounting() {
+  local label="$1"
+  shift
+  if ! "$@"; then
+    echo "${RED}--[ Uh oh! Failed to mount $label! ]--${RESET}"
+    exit 1
+  fi
+}
+
+# Create the directories to mount the virtual filesystems if they don't already exist
+echo "${SKY}--[ Creating the directories to mount the virtual filesystems ... ]--${RESET}"
+if ! mkdir -p \
+    "$TARGET_MOUNTPOINT/dev" \
+    "$TARGET_MOUNTPOINT/proc" \
+    "$TARGET_MOUNTPOINT/sys" \
+    "$TARGET_MOUNTPOINT/run" \
+    "$TARGET_MOUNTPOINT/etc"; then
+    echo "${RED}--[ Uh oh! Failed to create directories! ]--${RESET}"
+    exit 1
+fi
+echo -e "${MINT}--[ Directories created :)) ]--\n${RESET}"
+
+# Mount the virtual filesystems
+echo "${SKY}--[ Mounting the virtual filesystems ... ]--${RESET}"
+check_mounting "proc" mount --type proc /proc "$TARGET_MOUNTPOINT/proc"
+check_mounting "sys (rbind)" mount --rbind /sys "$TARGET_MOUNTPOINT/sys"
+check_mounting "sys (rslave)" mount --make-rslave "$TARGET_MOUNTPOINT/sys"
+check_mounting "dev (rbind)" mount --rbind /dev "$TARGET_MOUNTPOINT/dev"
+check_mounting "dev (rslave)" mount --make-rslave "$TARGET_MOUNTPOINT/dev"
+check_mounting "run (rbind)" mount --rbind /run "$TARGET_MOUNTPOINT/run"
+check_mounting "run (rslave)" mount --make-rslave "$TARGET_MOUNTPOINT/run"
+echo -e "${MINT}--[ Mounting complete :) ]--\n${RESET}"
+
+# Check if /etc/resolv.conf exists in the new environment, and if not, copy it over from the live environment
+echo "${SKY}--[ Checking if /etc/resolv.conf exists in the new environment ... ]--${RESET}"
+if [ -e "$TARGET_MOUNTPOINT/etc/resolv.conf" ]; then
+  echo "${MINT}--[ /etc/resolv.conf already exists in the new environment! ]--${RESET}"
+elif [ -L "$TARGET_MOUNTPOINT/etc/resolv.conf" ]; then
+  echo "${SKY}--[ /etc/resolv.conf is a symlink, leaving it as-is. ]--${RESET}"
+else
+  echo "${RED}--[ Uh oh, /etc/resolv.conf doesn't exist in the new environment! ]--${RESET}"
+  if [ -e /etc/resolv.conf ]; then
+    echo "${SKY}--[ Copying /etc/resolv.conf from the live environment... ]--${RESET}"
+    cp --dereference /etc/resolv.conf "$TARGET_MOUNTPOINT/etc/resolv.conf"
+    echo -e "${MINT}--[ Copying complete! ]--\n${RESET}"
+  else
+    echo "${RED}--[ Oh no, /etc/resolv.conf doesn't exist in the live environment either! ]--${RESET}"
+  fi
+fi
+
+if [ ! -x "$TARGET_MOUNTPOINT/bin/bash" ]; then
+    echo "${RED}--[ Uh oh, the target environment doesn't have an executable /bin/bash! ]--${RESET}"
+    exit 1
+fi
+
+# Now finally chroot into the new environment!
+echo "${SKY}--[ Chrooting into the new environment ... ]--${RESET}"
+chroot "$TARGET_MOUNTPOINT" /bin/bash --rcfile <(echo 'PS1="(chroot) \u@\h:\w# "')
+
+# Made by: Avianca17
