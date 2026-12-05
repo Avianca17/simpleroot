@@ -18,7 +18,9 @@ cp simpleroot /usr/bin/
 ```
 # Usage
 simpleroot: Launches it normally
+
 simpleroot --help|-h|help: Shows a help message
+
 simpleroot --umount-all|-ua: Unmounts everything, including the filesystem itself.
 
 
