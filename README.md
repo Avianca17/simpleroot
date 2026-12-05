@@ -5,7 +5,7 @@ Pretty useful huh?
 
 Make sure you are root first before using this script!
 Check by typing ```whoami``` in a terminal, or look at the shell prompt!
-```whoami``` should return 'root'
+```whoami``` should return 'root'.
 Returns anything else? Either switch to the root account (`su -`) or add doas/sudo in front of the command.
 
 # Installation
